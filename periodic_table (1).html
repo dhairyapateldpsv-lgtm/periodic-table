@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Periodic Table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ===========================================================
+   style.css
+   ---------
+   All the colours are defined once at the top as CSS variables
+   (the --name: value; lines inside :root). That means if you
+   ever want to re-theme the whole site, you mostly just need to
+   change the values in one place instead of hunting through the
+   whole file.
+   =========================================================== */
+
+:root {
+  /* base colours - a deep, near-black blue like a dark lab / night sky,
+     since this project is all about atoms and light */
+  --bg: #0a0e17;
+  --surface: #12161f;
+  --surface-raised: #181d29;
+  --border: #262c3b;
+  --text: #e8ecf4;
+  --text-muted: #8993a8;
+  --accent: #6fe3ff;
+
+  /* one colour per element category - loosely inspired by real chemistry:
+     flame-test colours, gas-discharge glow tubes, and the classic
+     green glow of radioactive materials */
+  --c-alkali-metal: #ff5d5d;
+  --c-alkaline-earth-metal: #ffa55d;
+  --c-transition-metal: #5dc9ff;
+  --c-post-transition-metal: #5dffb0;
+  --c-metalloid: #c45dff;
+  --c-reactive-nonmetal: #5de3c8;
+  --c-halogen: #ffe35d;
+  --c-noble-gas: #8a7cff;
+  --c-lanthanide: #ff5dc4;
+  --c-actinide: #c8ff5d;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  padding: 28px 20px 60px;
+  animation: fade-in 0.6s ease;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+h1, h2 {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  margin: 0;
+}
+
+/* -------------------- header -------------------- */
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1300px;
+  margin: 0 auto 28px;
+}
+
+.page-header h1 {
+  font-size: 2rem;
+  background: linear-gradient(90deg, #fff, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+#search-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.95rem;
+  width: 260px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+#search-box:focus { border-color: var(--accent); }
+
+/* -------------------- the periodic table grid -------------------- */
+
+.table-scroll {
+  max-width: 1300px;
+  margin: 0 auto;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+
+.periodic-table {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(46px, 1fr));
+  grid-auto-rows: minmax(46px, auto);
+  gap: 4px;
+  min-width: 1000px;
+}
+
+.element {
+  position: relative;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 4px 2px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.element:hover,
+.element:focus {
+  transform: translateY(-3px) scale(1.05);
+  z-index: 5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  outline: none;
+}
+
+.el-number {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 0.55rem;
+  color: var(--text-muted);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.el-symbol {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 1.05rem;
+  line-height: 1.1;
+}
+
+.el-name {
+  font-size: 0.5rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.element.placeholder {
+  cursor: default;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  background: transparent;
+  border-style: dashed;
+}
+
+.element.placeholder:hover { transform: none; box-shadow: none; }
+
+/* dim any element that doesn't match the current search */
+.element.hidden-by-search { opacity: 0.12; pointer-events: none; }
+
+/* Every category gets a left-hand colour bar + a tinted symbol colour.
+   Using the CSS variables defined at the top keeps this short. */
+.element[class*="category-"] { border-top: 3px solid var(--cat-color, var(--border)); }
+.element[class*="category-"] .el-symbol { color: var(--cat-color, var(--text)); }
+
+.category-alkali-metal            { --cat-color: var(--c-alkali-metal); }
+.category-alkaline-earth-metal    { --cat-color: var(--c-alkaline-earth-metal); }
+.category-transition-metal        { --cat-color: var(--c-transition-metal); }
+.category-post-transition-metal   { --cat-color: var(--c-post-transition-metal); }
+.category-metalloid               { --cat-color: var(--c-metalloid); }
+.category-reactive-nonmetal       { --cat-color: var(--c-reactive-nonmetal); }
+.category-halogen                 { --cat-color: var(--c-halogen); }
+.category-noble-gas               { --cat-color: var(--c-noble-gas); }
+.category-lanthanide              { --cat-color: var(--c-lanthanide); }
+.category-actinide                { --cat-color: var(--c-actinide); }
+
+/* -------------------- legend -------------------- */
+
+.legend {
+  max-width: 1300px;
+  margin: 20px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.legend-item { display: flex; align-items: center; gap: 6px; }
+
+.legend-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+/* -------------------- modal -------------------- */
+
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 7, 12, 0.75);
+  backdrop-filter: blur(6px);
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  max-width: 780px;
+  width: 100%;
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 28px;
+  position: relative;
+  animation: pop-in 0.2s ease;
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  color: var(--text);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 1.3rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.modal-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.modal-number {
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--text-muted);
+}
+
+.modal-header h2 { font-size: 1.6rem; }
+
+.modal-symbol {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 1.3rem;
+  color: var(--modal-accent, var(--accent));
+}
+
+.modal-body {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.atom-model-wrap {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#atom-svg {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+}
+
+.atom-counts {
+  margin-top: 8px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.property-list {
+  flex: 1 1 320px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 16px;
+  align-content: start;
+}
+
+.property {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.property.full-width { grid-column: 1 / -1; }
+
+.property-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.property-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.92rem;
+}
+
+.summary-text {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* -------------------- small screens -------------------- */
+
+@media (max-width: 640px) {
+  .page-header { flex-direction: column; align-items: flex-start; }
+  #search-box { width: 100%; }
+  .modal { padding: 20px; }
+}
+
+</style>
+</head>
+<body>
+  <header class="page-header">
+    <div class="title-block">
+      <h1>The Periodic Table</h1>
+      <p class="subtitle">Click any element to see its full profile &amp; atomic model</p>
+    </div>
+    <input id="search-box" type="text" placeholder="Search by name or symbol..." autocomplete="off">
+  </header>
+
+  <div class="table-scroll">
+    <div class="periodic-table" id="periodic-table"></div>
+  </div>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal">
+      <button class="modal-close" id="modal-close" aria-label="Close">&times;</button>
+      <div class="modal-header">
+        <span class="modal-number" id="modal-number"></span>
+        <h2 id="modal-name"></h2>
+        <span class="modal-symbol" id="modal-symbol"></span>
+      </div>
+      <div class="modal-body">
+        <div class="atom-model-wrap">
+          <svg id="atom-svg" viewBox="0 0 500 500"></svg>
+          <div class="atom-counts" id="atom-counts"></div>
+        </div>
+        <div class="property-list" id="property-list"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const ELEMENTS = [{"atomic_number": 1, "symbol": "H", "name": "Hydrogen", "atomic_mass": 1.008, "category": "Reactive Nonmetal", "period": 1, "group": 1, "block": "s", "phase": "Gas", "melting_point_c": -259.1, "boiling_point_c": -252.9, "electron_configuration": "1s¹", "shells": [1], "discovered_by": "Henry Cavendish", "year_discovered": "1766", "summary": "The simplest and most abundant element in the universe - it makes up most of every star, including the Sun.", "grid_row": 1, "grid_column": 1}, {"atomic_number": 2, "symbol": "He", "name": "Helium", "atomic_mass": 4.003, "category": "Noble Gas", "period": 1, "group": 18, "block": "s", "phase": "Gas", "melting_point_c": -272.2, "boiling_point_c": -268.9, "electron_configuration": "1s²", "shells": [2], "discovered_by": "Pierre Janssen & Norman Lockyer", "year_discovered": "1868", "summary": "First spotted in the Sun's spectrum before it was ever found on Earth - hence the name, from the Greek 'helios' (sun).", "grid_row": 1, "grid_column": 18}, {"atomic_number": 3, "symbol": "Li", "name": "Lithium", "atomic_mass": 6.94, "category": "Alkali Metal", "period": 2, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 180.5, "boiling_point_c": 1342, "electron_configuration": "1s² 2s¹", "shells": [2, 1], "discovered_by": "Johan August Arfwedson", "year_discovered": "1817", "summary": "The lightest metal, soft enough to cut with a knife. Used today in rechargeable batteries.", "grid_row": 2, "grid_column": 1}, {"atomic_number": 4, "symbol": "Be", "name": "Beryllium", "atomic_mass": 9.012, "category": "Alkaline Earth Metal", "period": 2, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 1287, "boiling_point_c": 2469, "electron_configuration": "1s² 2s²", "shells": [2, 2], "discovered_by": "Louis Nicolas Vauquelin", "year_discovered": "1798", "summary": "Light but stiff metal used in aerospace parts and X-ray equipment windows.", "grid_row": 2, "grid_column": 2}, {"atomic_number": 5, "symbol": "B", "name": "Boron", "atomic_mass": 10.81, "category": "Metalloid", "period": 2, "group": 13, "block": "p", "phase": "Solid", "melting_point_c": 2076, "boiling_point_c": 3927, "electron_configuration": "1s² 2s² 2p¹", "shells": [2, 3], "discovered_by": "Gay-Lussac, Thénard & Davy", "year_discovered": "1808", "summary": "Key ingredient in borosilicate glass (like Pyrex) because it barely expands when heated.", "grid_row": 2, "grid_column": 13}, {"atomic_number": 6, "symbol": "C", "name": "Carbon", "atomic_mass": 12.011, "category": "Reactive Nonmetal", "period": 2, "group": 14, "block": "p", "phase": "Solid", "melting_point_c": 3550, "boiling_point_c": 4027, "electron_configuration": "1s² 2s² 2p²", "shells": [2, 4], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "The backbone of all known life. Its atoms bond in chains and rings, forming millions of different compounds - and it's also diamond and graphite.", "grid_row": 2, "grid_column": 14}, {"atomic_number": 7, "symbol": "N", "name": "Nitrogen", "atomic_mass": 14.007, "category": "Reactive Nonmetal", "period": 2, "group": 15, "block": "p", "phase": "Gas", "melting_point_c": -210.1, "boiling_point_c": -195.8, "electron_configuration": "1s² 2s² 2p³", "shells": [2, 5], "discovered_by": "Daniel Rutherford", "year_discovered": "1772", "summary": "Makes up about 78% of the air you're breathing right now, though it's oxygen your body actually uses.", "grid_row": 2, "grid_column": 15}, {"atomic_number": 8, "symbol": "O", "name": "Oxygen", "atomic_mass": 15.999, "category": "Reactive Nonmetal", "period": 2, "group": 16, "block": "p", "phase": "Gas", "melting_point_c": -218.8, "boiling_point_c": -183.0, "electron_configuration": "1s² 2s² 2p⁴", "shells": [2, 6], "discovered_by": "Carl Wilhelm Scheele & Joseph Priestley", "year_discovered": "1774", "summary": "The gas your body needs to release energy from food. Makes up about 21% of the atmosphere.", "grid_row": 2, "grid_column": 16}, {"atomic_number": 9, "symbol": "F", "name": "Fluorine", "atomic_mass": 18.998, "category": "Halogen", "period": 2, "group": 17, "block": "p", "phase": "Gas", "melting_point_c": -219.7, "boiling_point_c": -188.1, "electron_configuration": "1s² 2s² 2p⁵", "shells": [2, 7], "discovered_by": "Henri Moissan", "year_discovered": "1886", "summary": "The most reactive element on the table. Added to toothpaste and drinking water in small amounts to protect tooth enamel.", "grid_row": 2, "grid_column": 17}, {"atomic_number": 10, "symbol": "Ne", "name": "Neon", "atomic_mass": 20.18, "category": "Noble Gas", "period": 2, "group": 18, "block": "p", "phase": "Gas", "melting_point_c": -248.6, "boiling_point_c": -246.0, "electron_configuration": "1s² 2s² 2p⁶", "shells": [2, 8], "discovered_by": "William Ramsay & Morris Travers", "year_discovered": "1898", "summary": "Glows reddish-orange when electricity passes through it - the gas behind classic neon signs.", "grid_row": 2, "grid_column": 18}, {"atomic_number": 11, "symbol": "Na", "name": "Sodium", "atomic_mass": 22.99, "category": "Alkali Metal", "period": 3, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 97.8, "boiling_point_c": 883, "electron_configuration": "1s² 2s² 2p⁶ 3s¹", "shells": [2, 8, 1], "discovered_by": "Humphry Davy", "year_discovered": "1807", "summary": "So reactive it's stored under oil. Bonds with chlorine to form ordinary table salt.", "grid_row": 3, "grid_column": 1}, {"atomic_number": 12, "symbol": "Mg", "name": "Magnesium", "atomic_mass": 24.305, "category": "Alkaline Earth Metal", "period": 3, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 650, "boiling_point_c": 1090, "electron_configuration": "1s² 2s² 2p⁶ 3s²", "shells": [2, 8, 2], "discovered_by": "Humphry Davy", "year_discovered": "1808", "summary": "Burns with a brilliant white light, which is why it was once used in camera flashbulbs and fireworks.", "grid_row": 3, "grid_column": 2}, {"atomic_number": 13, "symbol": "Al", "name": "Aluminium", "atomic_mass": 26.982, "category": "Post-Transition Metal", "period": 3, "group": 13, "block": "p", "phase": "Solid", "melting_point_c": 660.3, "boiling_point_c": 2470, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p¹", "shells": [2, 8, 3], "discovered_by": "Hans Christian Ørsted", "year_discovered": "1825", "summary": "The most common metal in the Earth's crust. Light, doesn't rust, and used everywhere from cans to airplanes.", "grid_row": 3, "grid_column": 13}, {"atomic_number": 14, "symbol": "Si", "name": "Silicon", "atomic_mass": 28.085, "category": "Metalloid", "period": 3, "group": 14, "block": "p", "phase": "Solid", "melting_point_c": 1414, "boiling_point_c": 3265, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p²", "shells": [2, 8, 4], "discovered_by": "Jöns Jacob Berzelius", "year_discovered": "1824", "summary": "The material almost every computer chip is built from - it's why California's tech hub is called Silicon Valley.", "grid_row": 3, "grid_column": 14}, {"atomic_number": 15, "symbol": "P", "name": "Phosphorus", "atomic_mass": 30.974, "category": "Reactive Nonmetal", "period": 3, "group": 15, "block": "p", "phase": "Solid", "melting_point_c": 44.2, "boiling_point_c": 280.5, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p³", "shells": [2, 8, 5], "discovered_by": "Hennig Brand", "year_discovered": "1669", "summary": "Discovered by accident while an alchemist was boiling down urine looking for gold. It glows faintly in the dark.", "grid_row": 3, "grid_column": 15}, {"atomic_number": 16, "symbol": "S", "name": "Sulfur", "atomic_mass": 32.06, "category": "Reactive Nonmetal", "period": 3, "group": 16, "block": "p", "phase": "Solid", "melting_point_c": 115.2, "boiling_point_c": 444.6, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁴", "shells": [2, 8, 6], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "The bright yellow, crumbly solid that smells like rotten eggs when compounds of it break down.", "grid_row": 3, "grid_column": 16}, {"atomic_number": 17, "symbol": "Cl", "name": "Chlorine", "atomic_mass": 35.45, "category": "Halogen", "period": 3, "group": 17, "block": "p", "phase": "Gas", "melting_point_c": -101.5, "boiling_point_c": -34.0, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁵", "shells": [2, 8, 7], "discovered_by": "Carl Wilhelm Scheele", "year_discovered": "1774", "summary": "A toxic yellow-green gas on its own, but combined with sodium it becomes harmless table salt.", "grid_row": 3, "grid_column": 17}, {"atomic_number": 18, "symbol": "Ar", "name": "Argon", "atomic_mass": 39.948, "category": "Noble Gas", "period": 3, "group": 18, "block": "p", "phase": "Gas", "melting_point_c": -189.3, "boiling_point_c": -185.8, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶", "shells": [2, 8, 8], "discovered_by": "Lord Rayleigh & William Ramsay", "year_discovered": "1894", "summary": "Makes up about 1% of the air. Used to fill light bulbs because it won't react with the hot filament.", "grid_row": 3, "grid_column": 18}, {"atomic_number": 19, "symbol": "K", "name": "Potassium", "atomic_mass": 39.098, "category": "Alkali Metal", "period": 4, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 63.4, "boiling_point_c": 759, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 4s¹", "shells": [2, 8, 8, 1], "discovered_by": "Humphry Davy", "year_discovered": "1807", "summary": "Essential to every living cell - it's why bananas are famous for it. Symbol 'K' comes from 'kalium'.", "grid_row": 4, "grid_column": 1}, {"atomic_number": 20, "symbol": "Ca", "name": "Calcium", "atomic_mass": 40.078, "category": "Alkaline Earth Metal", "period": 4, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 842, "boiling_point_c": 1484, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 4s²", "shells": [2, 8, 8, 2], "discovered_by": "Humphry Davy", "year_discovered": "1808", "summary": "Builds your bones and teeth. The fifth most abundant element in the Earth's crust.", "grid_row": 4, "grid_column": 2}, {"atomic_number": 21, "symbol": "Sc", "name": "Scandium", "atomic_mass": 44.956, "category": "Transition Metal", "period": 4, "group": 3, "block": "d", "phase": "Solid", "melting_point_c": 1541, "boiling_point_c": 2836, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹ 4s²", "shells": [2, 8, 9, 2], "discovered_by": "Lars Fredrik Nilson", "year_discovered": "1879", "summary": "Named after Scandinavia. Used in aluminium alloys for high-end sports gear like baseball bats and bike frames.", "grid_row": 4, "grid_column": 3}, {"atomic_number": 22, "symbol": "Ti", "name": "Titanium", "atomic_mass": 47.867, "category": "Transition Metal", "period": 4, "group": 4, "block": "d", "phase": "Solid", "melting_point_c": 1668, "boiling_point_c": 3287, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d² 4s²", "shells": [2, 8, 10, 2], "discovered_by": "William Gregor", "year_discovered": "1791", "summary": "As strong as steel but about 45% lighter, and doesn't rust - used in jet engines, spacecraft, and hip implants.", "grid_row": 4, "grid_column": 4}, {"atomic_number": 23, "symbol": "V", "name": "Vanadium", "atomic_mass": 50.942, "category": "Transition Metal", "period": 4, "group": 5, "block": "d", "phase": "Solid", "melting_point_c": 1910, "boiling_point_c": 3407, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d³ 4s²", "shells": [2, 8, 11, 2], "discovered_by": "Andrés Manuel del Río", "year_discovered": "1801", "summary": "Named after Vanadis, a Norse goddess, because of the beautiful, varied colours of its compounds.", "grid_row": 4, "grid_column": 5}, {"atomic_number": 24, "symbol": "Cr", "name": "Chromium", "atomic_mass": 51.996, "category": "Transition Metal", "period": 4, "group": 6, "block": "d", "phase": "Solid", "melting_point_c": 1907, "boiling_point_c": 2671, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁵ 4s¹", "shells": [2, 8, 13, 1], "discovered_by": "Louis Nicolas Vauquelin", "year_discovered": "1797", "summary": "Named after the Greek word for colour ('chroma') for its vividly coloured compounds. Gives stainless steel its shine.", "grid_row": 4, "grid_column": 6}, {"atomic_number": 25, "symbol": "Mn", "name": "Manganese", "atomic_mass": 54.938, "category": "Transition Metal", "period": 4, "group": 7, "block": "d", "phase": "Solid", "melting_point_c": 1246, "boiling_point_c": 2061, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁵ 4s²", "shells": [2, 8, 13, 2], "discovered_by": "Johan Gottlieb Gahn", "year_discovered": "1774", "summary": "Vital for making steel strong and rust-resistant. Also needed in trace amounts by the human body.", "grid_row": 4, "grid_column": 7}, {"atomic_number": 26, "symbol": "Fe", "name": "Iron", "atomic_mass": 55.845, "category": "Transition Metal", "period": 4, "group": 8, "block": "d", "phase": "Solid", "melting_point_c": 1538, "boiling_point_c": 2862, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁶ 4s²", "shells": [2, 8, 14, 2], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "The most common element on Earth by mass (most of it is in the planet's core). Also the core of every red blood cell.", "grid_row": 4, "grid_column": 8}, {"atomic_number": 27, "symbol": "Co", "name": "Cobalt", "atomic_mass": 58.933, "category": "Transition Metal", "period": 4, "group": 9, "block": "d", "phase": "Solid", "melting_point_c": 1495, "boiling_point_c": 2927, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁷ 4s²", "shells": [2, 8, 15, 2], "discovered_by": "Georg Brandt", "year_discovered": "1735", "summary": "Used for centuries to make vivid blue glass and pottery glaze. Also a key part of lithium-ion batteries.", "grid_row": 4, "grid_column": 9}, {"atomic_number": 28, "symbol": "Ni", "name": "Nickel", "atomic_mass": 58.693, "category": "Transition Metal", "period": 4, "group": 10, "block": "d", "phase": "Solid", "melting_point_c": 1455, "boiling_point_c": 2913, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁸ 4s²", "shells": [2, 8, 16, 2], "discovered_by": "Axel Fredrik Cronstedt", "year_discovered": "1751", "summary": "Named after a mischievous sprite ('Nickel') by miners who couldn't extract copper from its ore. Most US 'nickels' are actually mostly copper.", "grid_row": 4, "grid_column": 10}, {"atomic_number": 29, "symbol": "Cu", "name": "Copper", "atomic_mass": 63.546, "category": "Transition Metal", "period": 4, "group": 11, "block": "d", "phase": "Solid", "melting_point_c": 1084.6, "boiling_point_c": 2562, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s¹", "shells": [2, 8, 18, 1], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "One of the few metals with a natural colour other than grey or silver. Conducts electricity superbly, hence all the wiring.", "grid_row": 4, "grid_column": 11}, {"atomic_number": 30, "symbol": "Zn", "name": "Zinc", "atomic_mass": 65.38, "category": "Transition Metal", "period": 4, "group": 12, "block": "d", "phase": "Solid", "melting_point_c": 419.5, "boiling_point_c": 907, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s²", "shells": [2, 8, 18, 2], "discovered_by": "Andreas Marggraf", "year_discovered": "1746", "summary": "Coats steel to stop it rusting (galvanising), and is also an essential trace mineral in your diet.", "grid_row": 4, "grid_column": 12}, {"atomic_number": 31, "symbol": "Ga", "name": "Gallium", "atomic_mass": 69.723, "category": "Post-Transition Metal", "period": 4, "group": 13, "block": "p", "phase": "Solid", "melting_point_c": 29.8, "boiling_point_c": 2204, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p¹", "shells": [2, 8, 18, 3], "discovered_by": "Paul Émile Lecoq de Boisbaudran", "year_discovered": "1875", "summary": "Melts in your hand - its melting point is below body temperature (29.8°C).", "grid_row": 4, "grid_column": 13}, {"atomic_number": 32, "symbol": "Ge", "name": "Germanium", "atomic_mass": 72.63, "category": "Metalloid", "period": 4, "group": 14, "block": "p", "phase": "Solid", "melting_point_c": 938.3, "boiling_point_c": 2833, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p²", "shells": [2, 8, 18, 4], "discovered_by": "Clemens Winkler", "year_discovered": "1886", "summary": "Mendeleev predicted this element's exact properties years before it was found, and named it 'eka-silicon' in advance.", "grid_row": 4, "grid_column": 14}, {"atomic_number": 33, "symbol": "As", "name": "Arsenic", "atomic_mass": 74.922, "category": "Metalloid", "period": 4, "group": 15, "block": "p", "phase": "Solid", "melting_point_c": 817, "boiling_point_c": 614, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p³", "shells": [2, 8, 18, 5], "discovered_by": "Albertus Magnus", "year_discovered": "c. 1250", "summary": "Famous as a poison throughout history, but tiny amounts are used today in semiconductors for LEDs.", "grid_row": 4, "grid_column": 15}, {"atomic_number": 34, "symbol": "Se", "name": "Selenium", "atomic_mass": 78.971, "category": "Reactive Nonmetal", "period": 4, "group": 16, "block": "p", "phase": "Solid", "melting_point_c": 221, "boiling_point_c": 685, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁴", "shells": [2, 8, 18, 6], "discovered_by": "Jöns Jacob Berzelius", "year_discovered": "1817", "summary": "Its electrical conductivity changes with light, which is why early photocopiers and light meters relied on it.", "grid_row": 4, "grid_column": 16}, {"atomic_number": 35, "symbol": "Br", "name": "Bromine", "atomic_mass": 79.904, "category": "Halogen", "period": 4, "group": 17, "block": "p", "phase": "Liquid", "melting_point_c": -7.2, "boiling_point_c": 58.8, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁵", "shells": [2, 8, 18, 7], "discovered_by": "Antoine Balard", "year_discovered": "1826", "summary": "One of only two elements that are liquid at room temperature. Its name comes from the Greek for 'stench'.", "grid_row": 4, "grid_column": 17}, {"atomic_number": 36, "symbol": "Kr", "name": "Krypton", "atomic_mass": 83.798, "category": "Noble Gas", "period": 4, "group": 18, "block": "p", "phase": "Gas", "melting_point_c": -157.4, "boiling_point_c": -153.4, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶", "shells": [2, 8, 18, 8], "discovered_by": "William Ramsay & Morris Travers", "year_discovered": "1898", "summary": "Not actually from Superman's home planet - the name comes from the Greek 'kryptos', meaning 'hidden'.", "grid_row": 4, "grid_column": 18}, {"atomic_number": 37, "symbol": "Rb", "name": "Rubidium", "atomic_mass": 85.468, "category": "Alkali Metal", "period": 5, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 39.3, "boiling_point_c": 688, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 5s¹", "shells": [2, 8, 18, 8, 1], "discovered_by": "Robert Bunsen & Gustav Kirchhoff", "year_discovered": "1861", "summary": "Discovered using a spectroscope - burning it produces deep red spectral lines, which is how it got its name ('rubidus' = deep red).", "grid_row": 5, "grid_column": 1}, {"atomic_number": 38, "symbol": "Sr", "name": "Strontium", "atomic_mass": 87.62, "category": "Alkaline Earth Metal", "period": 5, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 777, "boiling_point_c": 1382, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 5s²", "shells": [2, 8, 18, 8, 2], "discovered_by": "Humphry Davy", "year_discovered": "1808", "summary": "Burns bright red - it's the reason fireworks and flares can glow that colour.", "grid_row": 5, "grid_column": 2}, {"atomic_number": 39, "symbol": "Y", "name": "Yttrium", "atomic_mass": 88.906, "category": "Transition Metal", "period": 5, "group": 3, "block": "d", "phase": "Solid", "melting_point_c": 1526, "boiling_point_c": 3336, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹ 5s²", "shells": [2, 8, 18, 9, 2], "discovered_by": "Johan Gadolin", "year_discovered": "1794", "summary": "Named after Ytterby, a Swedish village near a quarry where four different elements were first found.", "grid_row": 5, "grid_column": 3}, {"atomic_number": 40, "symbol": "Zr", "name": "Zirconium", "atomic_mass": 91.224, "category": "Transition Metal", "period": 5, "group": 4, "block": "d", "phase": "Solid", "melting_point_c": 1855, "boiling_point_c": 4409, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d² 5s²", "shells": [2, 8, 18, 10, 2], "discovered_by": "Martin Heinrich Klaproth", "year_discovered": "1789", "summary": "Extremely resistant to corrosion, so it's used to line nuclear reactors and in dental/medical implants.", "grid_row": 5, "grid_column": 4}, {"atomic_number": 41, "symbol": "Nb", "name": "Niobium", "atomic_mass": 92.906, "category": "Transition Metal", "period": 5, "group": 5, "block": "d", "phase": "Solid", "melting_point_c": 2477, "boiling_point_c": 4744, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d⁴ 5s¹", "shells": [2, 8, 18, 12, 1], "discovered_by": "Charles Hatchett", "year_discovered": "1801", "summary": "Becomes a superconductor at very low temperatures, so it's used in the powerful magnets inside MRI machines.", "grid_row": 5, "grid_column": 5}, {"atomic_number": 42, "symbol": "Mo", "name": "Molybdenum", "atomic_mass": 95.95, "category": "Transition Metal", "period": 5, "group": 6, "block": "d", "phase": "Solid", "melting_point_c": 2623, "boiling_point_c": 4639, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d⁵ 5s¹", "shells": [2, 8, 18, 13, 1], "discovered_by": "Carl Wilhelm Scheele", "year_discovered": "1778", "summary": "Has one of the highest melting points of any element, so it's used to make parts for furnaces and rocket nozzles.", "grid_row": 5, "grid_column": 6}, {"atomic_number": 43, "symbol": "Tc", "name": "Technetium", "atomic_mass": 98, "category": "Transition Metal", "period": 5, "group": 7, "block": "d", "phase": "Solid", "melting_point_c": 2157, "boiling_point_c": 4265, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d⁵ 5s²", "shells": [2, 8, 18, 13, 2], "discovered_by": "Carlo Perrier & Emilio Segrè", "year_discovered": "1937", "summary": "The first ever artificially made element - all its isotopes are radioactive, so it barely exists in nature. Its mass is given for the most stable known isotope.", "grid_row": 5, "grid_column": 7}, {"atomic_number": 44, "symbol": "Ru", "name": "Ruthenium", "atomic_mass": 101.07, "category": "Transition Metal", "period": 5, "group": 8, "block": "d", "phase": "Solid", "melting_point_c": 2334, "boiling_point_c": 4150, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d⁷ 5s¹", "shells": [2, 8, 18, 15, 1], "discovered_by": "Karl Ernst Claus", "year_discovered": "1844", "summary": "Named after Ruthenia, the Latin name for Russia, where it was first isolated from platinum ore.", "grid_row": 5, "grid_column": 8}, {"atomic_number": 45, "symbol": "Rh", "name": "Rhodium", "atomic_mass": 102.906, "category": "Transition Metal", "period": 5, "group": 9, "block": "d", "phase": "Solid", "melting_point_c": 1964, "boiling_point_c": 3695, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d⁸ 5s¹", "shells": [2, 8, 18, 16, 1], "discovered_by": "William Hyde Wollaston", "year_discovered": "1803", "summary": "One of the rarest and most expensive metals on Earth - used to coat catalytic converters in cars.", "grid_row": 5, "grid_column": 9}, {"atomic_number": 46, "symbol": "Pd", "name": "Palladium", "atomic_mass": 106.42, "category": "Transition Metal", "period": 5, "group": 10, "block": "d", "phase": "Solid", "melting_point_c": 1554.9, "boiling_point_c": 2963, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰", "shells": [2, 8, 18, 18], "discovered_by": "William Hyde Wollaston", "year_discovered": "1803", "summary": "The only element whose outermost shell has no electrons at all in its ground state - a genuine oddity.", "grid_row": 5, "grid_column": 10}, {"atomic_number": 47, "symbol": "Ag", "name": "Silver", "atomic_mass": 107.868, "category": "Transition Metal", "period": 5, "group": 11, "block": "d", "phase": "Solid", "melting_point_c": 961.8, "boiling_point_c": 2162, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s¹", "shells": [2, 8, 18, 18, 1], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "The best electrical and thermal conductor of any metal. Used in jewellery, coins, and electronics contacts.", "grid_row": 5, "grid_column": 11}, {"atomic_number": 48, "symbol": "Cd", "name": "Cadmium", "atomic_mass": 112.414, "category": "Transition Metal", "period": 5, "group": 12, "block": "d", "phase": "Solid", "melting_point_c": 321.1, "boiling_point_c": 767, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s²", "shells": [2, 8, 18, 18, 2], "discovered_by": "Friedrich Stromeyer", "year_discovered": "1817", "summary": "Once widely used in rechargeable NiCd batteries, though it's toxic and being phased out.", "grid_row": 5, "grid_column": 12}, {"atomic_number": 49, "symbol": "In", "name": "Indium", "atomic_mass": 114.818, "category": "Post-Transition Metal", "period": 5, "group": 13, "block": "p", "phase": "Solid", "melting_point_c": 156.6, "boiling_point_c": 2072, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p¹", "shells": [2, 8, 18, 18, 3], "discovered_by": "Ferdinand Reich & Hieronymous Richter", "year_discovered": "1863", "summary": "Named for the bright indigo line it shows in a spectroscope. Used in the touchscreen on your phone.", "grid_row": 5, "grid_column": 13}, {"atomic_number": 50, "symbol": "Sn", "name": "Tin", "atomic_mass": 118.71, "category": "Post-Transition Metal", "period": 5, "group": 14, "block": "p", "phase": "Solid", "melting_point_c": 231.9, "boiling_point_c": 2602, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p²", "shells": [2, 8, 18, 18, 4], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "Mixed with copper thousands of years ago to make bronze, kicking off the Bronze Age.", "grid_row": 5, "grid_column": 14}, {"atomic_number": 51, "symbol": "Sb", "name": "Antimony", "atomic_mass": 121.76, "category": "Metalloid", "period": 5, "group": 15, "block": "p", "phase": "Solid", "melting_point_c": 630.6, "boiling_point_c": 1587, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p³", "shells": [2, 8, 18, 18, 5], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "Its symbol Sb comes from the Latin 'stibium'. Ancient Egyptians used it in the eye cosmetic kohl.", "grid_row": 5, "grid_column": 15}, {"atomic_number": 52, "symbol": "Te", "name": "Tellurium", "atomic_mass": 127.6, "category": "Metalloid", "period": 5, "group": 16, "block": "p", "phase": "Solid", "melting_point_c": 449.5, "boiling_point_c": 988, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁴", "shells": [2, 8, 18, 18, 6], "discovered_by": "Franz-Joseph Müller von Reichenstein", "year_discovered": "1782", "summary": "People who breathe in tiny amounts develop 'tellurium breath' - a garlic-like smell that can last for months.", "grid_row": 5, "grid_column": 16}, {"atomic_number": 53, "symbol": "I", "name": "Iodine", "atomic_mass": 126.904, "category": "Halogen", "period": 5, "group": 17, "block": "p", "phase": "Solid", "melting_point_c": 113.7, "boiling_point_c": 184.3, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁵", "shells": [2, 8, 18, 18, 7], "discovered_by": "Bernard Courtois", "year_discovered": "1811", "summary": "Turns from solid straight into a beautiful violet gas when heated. Essential for a healthy thyroid, hence iodised salt.", "grid_row": 5, "grid_column": 17}, {"atomic_number": 54, "symbol": "Xe", "name": "Xenon", "atomic_mass": 131.293, "category": "Noble Gas", "period": 5, "group": 18, "block": "p", "phase": "Gas", "melting_point_c": -111.8, "boiling_point_c": -108.1, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁶", "shells": [2, 8, 18, 18, 8], "discovered_by": "William Ramsay & Morris Travers", "year_discovered": "1898", "summary": "Used in some spacecraft ion thrusters - it's efficient fuel for the slow, steady push needed in space.", "grid_row": 5, "grid_column": 18}, {"atomic_number": 55, "symbol": "Cs", "name": "Caesium", "atomic_mass": 132.905, "category": "Alkali Metal", "period": 6, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 28.5, "boiling_point_c": 671, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁶ 6s¹", "shells": [2, 8, 18, 18, 8, 1], "discovered_by": "Robert Bunsen & Gustav Kirchhoff", "year_discovered": "1860", "summary": "Used to define the second - the official length of one second is based on caesium atom vibrations in atomic clocks.", "grid_row": 6, "grid_column": 1}, {"atomic_number": 56, "symbol": "Ba", "name": "Barium", "atomic_mass": 137.327, "category": "Alkaline Earth Metal", "period": 6, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 727, "boiling_point_c": 1897, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 18, 8, 2], "discovered_by": "Humphry Davy", "year_discovered": "1808", "summary": "Patients drink a 'barium meal' before certain X-rays because it blocks X-rays and lights up the digestive tract.", "grid_row": 6, "grid_column": 2}, {"atomic_number": 72, "symbol": "Hf", "name": "Hafnium", "atomic_mass": 178.49, "category": "Transition Metal", "period": 6, "group": 4, "block": "d", "phase": "Solid", "melting_point_c": 2233, "boiling_point_c": 4603, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d² 6s²", "shells": [2, 8, 18, 32, 10, 2], "discovered_by": "Dirk Coster & George de Hevesy", "year_discovered": "1923", "summary": "Used in the control rods of nuclear reactors because it soaks up neutrons extremely well.", "grid_row": 6, "grid_column": 4}, {"atomic_number": 73, "symbol": "Ta", "name": "Tantalum", "atomic_mass": 180.948, "category": "Transition Metal", "period": 6, "group": 5, "block": "d", "phase": "Solid", "melting_point_c": 3017, "boiling_point_c": 5458, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d³ 6s²", "shells": [2, 8, 18, 32, 11, 2], "discovered_by": "Anders Gustaf Ekeberg", "year_discovered": "1802", "summary": "Extremely resistant to corrosion by acids, and used in tiny capacitors inside most smartphones.", "grid_row": 6, "grid_column": 5}, {"atomic_number": 74, "symbol": "W", "name": "Tungsten", "atomic_mass": 183.84, "category": "Transition Metal", "period": 6, "group": 6, "block": "d", "phase": "Solid", "melting_point_c": 3422, "boiling_point_c": 5555, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d⁴ 6s²", "shells": [2, 8, 18, 32, 12, 2], "discovered_by": "Juan José & Fausto Elhuyar", "year_discovered": "1783", "summary": "Has the highest melting point of any metal - old-style incandescent light bulb filaments were made of it.", "grid_row": 6, "grid_column": 6}, {"atomic_number": 75, "symbol": "Re", "name": "Rhenium", "atomic_mass": 186.207, "category": "Transition Metal", "period": 6, "group": 7, "block": "d", "phase": "Solid", "melting_point_c": 3186, "boiling_point_c": 5596, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d⁵ 6s²", "shells": [2, 8, 18, 32, 13, 2], "discovered_by": "Walter Noddack, Ida Noddack & Otto Berg", "year_discovered": "1925", "summary": "One of the last stable elements to be discovered. Named after the river Rhine.", "grid_row": 6, "grid_column": 7}, {"atomic_number": 76, "symbol": "Os", "name": "Osmium", "atomic_mass": 190.23, "category": "Transition Metal", "period": 6, "group": 8, "block": "d", "phase": "Solid", "melting_point_c": 3033, "boiling_point_c": 5012, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d⁶ 6s²", "shells": [2, 8, 18, 32, 14, 2], "discovered_by": "Smithson Tennant", "year_discovered": "1803", "summary": "The densest naturally occurring element on Earth - a golf-ball-sized lump would weigh about half a kilogram.", "grid_row": 6, "grid_column": 8}, {"atomic_number": 77, "symbol": "Ir", "name": "Iridium", "atomic_mass": 192.217, "category": "Transition Metal", "period": 6, "group": 9, "block": "d", "phase": "Solid", "melting_point_c": 2446, "boiling_point_c": 4428, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d⁷ 6s²", "shells": [2, 8, 18, 32, 15, 2], "discovered_by": "Smithson Tennant", "year_discovered": "1803", "summary": "A thin layer of it found worldwide in rock from 66 million years ago is key evidence for the asteroid that ended the dinosaurs.", "grid_row": 6, "grid_column": 9}, {"atomic_number": 78, "symbol": "Pt", "name": "Platinum", "atomic_mass": 195.085, "category": "Transition Metal", "period": 6, "group": 10, "block": "d", "phase": "Solid", "melting_point_c": 1768.3, "boiling_point_c": 3825, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d⁹ 6s¹", "shells": [2, 8, 18, 32, 17, 1], "discovered_by": "Antonio de Ulloa", "year_discovered": "1735", "summary": "So unreactive it barely tarnishes, which is exactly why it's prized in jewellery and lab equipment.", "grid_row": 6, "grid_column": 10}, {"atomic_number": 79, "symbol": "Au", "name": "Gold", "atomic_mass": 196.967, "category": "Transition Metal", "period": 6, "group": 11, "block": "d", "phase": "Solid", "melting_point_c": 1064.2, "boiling_point_c": 2856, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s¹", "shells": [2, 8, 18, 32, 18, 1], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "So malleable that one gram can be hammered into a sheet about one square metre. Its yellow colour is actually a relativistic quantum effect.", "grid_row": 6, "grid_column": 11}, {"atomic_number": 80, "symbol": "Hg", "name": "Mercury", "atomic_mass": 200.592, "category": "Transition Metal", "period": 6, "group": 12, "block": "d", "phase": "Liquid", "melting_point_c": -38.8, "boiling_point_c": 356.7, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s²", "shells": [2, 8, 18, 32, 18, 2], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "The only metal that's liquid at room temperature - named after the fast-moving Roman messenger god.", "grid_row": 6, "grid_column": 12}, {"atomic_number": 81, "symbol": "Tl", "name": "Thallium", "atomic_mass": 204.38, "category": "Post-Transition Metal", "period": 6, "group": 13, "block": "p", "phase": "Solid", "melting_point_c": 304, "boiling_point_c": 1473, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p¹", "shells": [2, 8, 18, 32, 18, 3], "discovered_by": "William Crookes", "year_discovered": "1861", "summary": "Named after the Greek word for a green shoot ('thallos') due to a bright green line seen in its spectrum. Historically used as rat poison.", "grid_row": 6, "grid_column": 13}, {"atomic_number": 82, "symbol": "Pb", "name": "Lead", "atomic_mass": 207.2, "category": "Post-Transition Metal", "period": 6, "group": 14, "block": "p", "phase": "Solid", "melting_point_c": 327.5, "boiling_point_c": 1749, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p²", "shells": [2, 8, 18, 32, 18, 4], "discovered_by": "Known since ancient times", "year_discovered": "Ancient", "summary": "Ancient Romans used it for water pipes ('plumbum' is where the word 'plumbing' comes from) - not a great idea, since it's toxic.", "grid_row": 6, "grid_column": 14}, {"atomic_number": 83, "symbol": "Bi", "name": "Bismuth", "atomic_mass": 208.98, "category": "Post-Transition Metal", "period": 6, "group": 15, "block": "p", "phase": "Solid", "melting_point_c": 271.4, "boiling_point_c": 1564, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p³", "shells": [2, 8, 18, 32, 18, 5], "discovered_by": "Claude François Geoffroy", "year_discovered": "1753", "summary": "Grows into stunning rainbow-coloured, staircase-shaped crystals when melted and cooled slowly - popular with mineral collectors.", "grid_row": 6, "grid_column": 15}, {"atomic_number": 84, "symbol": "Po", "name": "Polonium", "atomic_mass": 209, "category": "Post-Transition Metal", "period": 6, "group": 16, "block": "p", "phase": "Solid", "melting_point_c": 254, "boiling_point_c": 962, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁴", "shells": [2, 8, 18, 32, 18, 6], "discovered_by": "Marie Curie & Pierre Curie", "year_discovered": "1898", "summary": "Named after Marie Curie's homeland, Poland. Intensely radioactive - a speck the size of a full stop could be dangerous.", "grid_row": 6, "grid_column": 16}, {"atomic_number": 85, "symbol": "At", "name": "Astatine", "atomic_mass": 210, "category": "Halogen", "period": 6, "group": 17, "block": "p", "phase": "Solid", "melting_point_c": 302, "boiling_point_c": 337, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁵", "shells": [2, 8, 18, 32, 18, 7], "discovered_by": "Corson, MacKenzie & Segrè", "year_discovered": "1940", "summary": "So rare and short-lived that only a few grams have ever existed on Earth at any one time - too little for anyone to have seen a visible sample.", "grid_row": 6, "grid_column": 17}, {"atomic_number": 86, "symbol": "Rn", "name": "Radon", "atomic_mass": 222, "category": "Noble Gas", "period": 6, "group": 18, "block": "p", "phase": "Gas", "melting_point_c": -71, "boiling_point_c": -61.7, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁶", "shells": [2, 8, 18, 32, 18, 8], "discovered_by": "Friedrich Ernst Dorn", "year_discovered": "1900", "summary": "A dense radioactive gas that can seep up from soil into basements - one of the main reasons homes are tested for it.", "grid_row": 6, "grid_column": 18}, {"atomic_number": 57, "symbol": "La", "name": "Lanthanum", "atomic_mass": 138.905, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 920, "boiling_point_c": 3464, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 5s² 5p⁶ 5d¹ 6s²", "shells": [2, 8, 18, 18, 9, 2], "discovered_by": "Carl Gustaf Mosander", "year_discovered": "1839", "summary": "Gives its name to the whole lanthanide row. Used in camera lenses because it bends light very precisely.", "grid_row": 9, "grid_column": 4}, {"atomic_number": 58, "symbol": "Ce", "name": "Cerium", "atomic_mass": 140.116, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 795, "boiling_point_c": 3443, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹ 5s² 5p⁶ 5d¹ 6s²", "shells": [2, 8, 18, 19, 9, 2], "discovered_by": "Berzelius, Hisinger & Klaproth", "year_discovered": "1803", "summary": "The most abundant of all the rare earth elements - the sparks in a cigarette lighter's flint are tiny bits of this burning.", "grid_row": 9, "grid_column": 5}, {"atomic_number": 59, "symbol": "Pr", "name": "Praseodymium", "atomic_mass": 140.908, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 935, "boiling_point_c": 3130, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f³ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 21, 8, 2], "discovered_by": "Carl Auer von Welsbach", "year_discovered": "1885", "summary": "Its name means 'green twin' in Greek, describing the pale green colour of its salts.", "grid_row": 9, "grid_column": 6}, {"atomic_number": 60, "symbol": "Nd", "name": "Neodymium", "atomic_mass": 144.242, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1024, "boiling_point_c": 3074, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁴ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 22, 8, 2], "discovered_by": "Carl Auer von Welsbach", "year_discovered": "1885", "summary": "Makes the strongest permanent magnets known - found in headphone speakers, hard drives, and wind turbines.", "grid_row": 9, "grid_column": 7}, {"atomic_number": 61, "symbol": "Pm", "name": "Promethium", "atomic_mass": 145, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1042, "boiling_point_c": 3000, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁵ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 23, 8, 2], "discovered_by": "Marinsky, Glendenin & Coryell", "year_discovered": "1945", "summary": "The only lanthanide with no stable isotopes at all - named after Prometheus, who stole fire for humanity.", "grid_row": 9, "grid_column": 8}, {"atomic_number": 62, "symbol": "Sm", "name": "Samarium", "atomic_mass": 150.36, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1072, "boiling_point_c": 1794, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁶ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 24, 8, 2], "discovered_by": "Paul Émile Lecoq de Boisbaudran", "year_discovered": "1879", "summary": "Named after the mineral samarskite, which itself was named after a Russian mine official - a rare human-name origin.", "grid_row": 9, "grid_column": 9}, {"atomic_number": 63, "symbol": "Eu", "name": "Europium", "atomic_mass": 151.964, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 826, "boiling_point_c": 1529, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁷ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 25, 8, 2], "discovered_by": "Eugène-Anatole Demarçay", "year_discovered": "1901", "summary": "Glows red or blue under UV light, which is exactly why it's used as a security feature printed into euro banknotes.", "grid_row": 9, "grid_column": 10}, {"atomic_number": 64, "symbol": "Gd", "name": "Gadolinium", "atomic_mass": 157.25, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1312, "boiling_point_c": 3273, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁷ 5s² 5p⁶ 5d¹ 6s²", "shells": [2, 8, 18, 25, 9, 2], "discovered_by": "Jean Charles Galissard de Marignac", "year_discovered": "1880", "summary": "Strongly magnetic, and its compounds are injected as contrast dye to make MRI scans clearer.", "grid_row": 9, "grid_column": 11}, {"atomic_number": 65, "symbol": "Tb", "name": "Terbium", "atomic_mass": 158.925, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1356, "boiling_point_c": 3230, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f⁹ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 27, 8, 2], "discovered_by": "Carl Gustaf Mosander", "year_discovered": "1843", "summary": "One of four elements named after Ytterby, the same Swedish village as yttrium.", "grid_row": 9, "grid_column": 12}, {"atomic_number": 66, "symbol": "Dy", "name": "Dysprosium", "atomic_mass": 162.5, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1407, "boiling_point_c": 2567, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁰ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 28, 8, 2], "discovered_by": "Paul Émile Lecoq de Boisbaudran", "year_discovered": "1886", "summary": "Its name comes from the Greek for 'hard to get' - it took the discoverer over 30 attempts to separate it from other elements.", "grid_row": 9, "grid_column": 13}, {"atomic_number": 67, "symbol": "Ho", "name": "Holmium", "atomic_mass": 164.93, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1461, "boiling_point_c": 2720, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹¹ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 29, 8, 2], "discovered_by": "Delafontaine, Soret & Cleve", "year_discovered": "1878", "summary": "Has the strongest magnetic moment of any naturally occurring element, used to create the most powerful artificial magnetic fields.", "grid_row": 9, "grid_column": 14}, {"atomic_number": 68, "symbol": "Er", "name": "Erbium", "atomic_mass": 167.259, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1529, "boiling_point_c": 2868, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹² 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 30, 8, 2], "discovered_by": "Carl Gustaf Mosander", "year_discovered": "1843", "summary": "Used to amplify light signals in the fibre-optic cables that carry much of the internet's data around the globe.", "grid_row": 9, "grid_column": 15}, {"atomic_number": 69, "symbol": "Tm", "name": "Thulium", "atomic_mass": 168.934, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1545, "boiling_point_c": 1950, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹³ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 31, 8, 2], "discovered_by": "Per Teodor Cleve", "year_discovered": "1879", "summary": "The least abundant of the naturally occurring lanthanides, named after Thule, a mythical northern land.", "grid_row": 9, "grid_column": 16}, {"atomic_number": 70, "symbol": "Yb", "name": "Ytterbium", "atomic_mass": 173.045, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 824, "boiling_point_c": 1196, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 6s²", "shells": [2, 8, 18, 32, 8, 2], "discovered_by": "Jean Charles Galissard de Marignac", "year_discovered": "1878", "summary": "Another of the four elements named after Ytterby, Sweden - a tiny village with an outsized legacy in chemistry.", "grid_row": 9, "grid_column": 17}, {"atomic_number": 71, "symbol": "Lu", "name": "Lutetium", "atomic_mass": 174.967, "category": "Lanthanide", "period": 6, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1663, "boiling_point_c": 3402, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹ 6s²", "shells": [2, 8, 18, 32, 9, 2], "discovered_by": "Georges Urbain", "year_discovered": "1907", "summary": "The last and hardest of the lanthanides to isolate - named after Lutetia, the ancient Roman name for Paris.", "grid_row": 9, "grid_column": 18}, {"atomic_number": 87, "symbol": "Fr", "name": "Francium", "atomic_mass": 223, "category": "Alkali Metal", "period": 7, "group": 1, "block": "s", "phase": "Solid", "melting_point_c": 27, "boiling_point_c": 677, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁶ 7s¹", "shells": [2, 8, 18, 32, 18, 8, 1], "discovered_by": "Marguerite Perey", "year_discovered": "1939", "summary": "So rare and unstable that at any moment there's likely less than a gram of it in the entire Earth's crust.", "grid_row": 7, "grid_column": 1}, {"atomic_number": 88, "symbol": "Ra", "name": "Radium", "atomic_mass": 226, "category": "Alkaline Earth Metal", "period": 7, "group": 2, "block": "s", "phase": "Solid", "melting_point_c": 700, "boiling_point_c": 1737, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 18, 8, 2], "discovered_by": "Marie Curie & Pierre Curie", "year_discovered": "1898", "summary": "Once used in glow-in-the-dark watch dials before its radioactivity was understood to be dangerous.", "grid_row": 7, "grid_column": 2}, {"atomic_number": 104, "symbol": "Rf", "name": "Rutherfordium", "atomic_mass": 267, "category": "Transition Metal", "period": 7, "group": 4, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d² 7s²", "shells": [2, 8, 18, 32, 32, 10, 2], "discovered_by": "Dubna & Berkeley labs (disputed)", "year_discovered": "1964", "summary": "Named after Ernest Rutherford. So short-lived that its physical properties are only predicted, not measured.", "grid_row": 7, "grid_column": 4}, {"atomic_number": 105, "symbol": "Db", "name": "Dubnium", "atomic_mass": 268, "category": "Transition Metal", "period": 7, "group": 5, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d³ 7s²", "shells": [2, 8, 18, 32, 32, 11, 2], "discovered_by": "Dubna & Berkeley labs (disputed)", "year_discovered": "1968", "summary": "Named after Dubna, Russia, home of the Joint Institute for Nuclear Research where many superheavy elements were made.", "grid_row": 7, "grid_column": 5}, {"atomic_number": 106, "symbol": "Sg", "name": "Seaborgium", "atomic_mass": 269, "category": "Transition Metal", "period": 7, "group": 6, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁴ 7s²", "shells": [2, 8, 18, 32, 32, 12, 2], "discovered_by": "Lawrence Berkeley National Laboratory", "year_discovered": "1974", "summary": "The only element named after someone who was alive at the time - chemist Glenn Seaborg.", "grid_row": 7, "grid_column": 6}, {"atomic_number": 107, "symbol": "Bh", "name": "Bohrium", "atomic_mass": 270, "category": "Transition Metal", "period": 7, "group": 7, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁵ 7s²", "shells": [2, 8, 18, 32, 32, 13, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1981", "summary": "Named after physicist Niels Bohr, whose atomic model is the basis of the animation you'll see when you click an element.", "grid_row": 7, "grid_column": 7}, {"atomic_number": 108, "symbol": "Hs", "name": "Hassium", "atomic_mass": 269, "category": "Transition Metal", "period": 7, "group": 8, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁶ 7s²", "shells": [2, 8, 18, 32, 32, 14, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1984", "summary": "Named after Hesse, the German state where the GSI laboratory that created it is located.", "grid_row": 7, "grid_column": 8}, {"atomic_number": 109, "symbol": "Mt", "name": "Meitnerium", "atomic_mass": 278, "category": "Transition Metal", "period": 7, "group": 9, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁷ 7s²", "shells": [2, 8, 18, 32, 32, 15, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1982", "summary": "Named after physicist Lise Meitner, one of the discoverers of nuclear fission.", "grid_row": 7, "grid_column": 9}, {"atomic_number": 110, "symbol": "Ds", "name": "Darmstadtium", "atomic_mass": 281, "category": "Transition Metal", "period": 7, "group": 10, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁸ 7s²", "shells": [2, 8, 18, 32, 32, 16, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1994", "summary": "Named after Darmstadt, the German city where the GSI laboratory is based.", "grid_row": 7, "grid_column": 10}, {"atomic_number": 111, "symbol": "Rg", "name": "Roentgenium", "atomic_mass": 282, "category": "Transition Metal", "period": 7, "group": 11, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d⁹ 7s²", "shells": [2, 8, 18, 32, 32, 17, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1994", "summary": "Named after Wilhelm Röntgen, who discovered X-rays and won the very first Nobel Prize in Physics.", "grid_row": 7, "grid_column": 11}, {"atomic_number": 112, "symbol": "Cn", "name": "Copernicium", "atomic_mass": 285, "category": "Transition Metal", "period": 7, "group": 12, "block": "d", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s²", "shells": [2, 8, 18, 32, 32, 18, 2], "discovered_by": "GSI Helmholtz Centre, Germany", "year_discovered": "1996", "summary": "Named after astronomer Nicolaus Copernicus. Predicted to behave a bit like a heavier, even more volatile mercury.", "grid_row": 7, "grid_column": 12}, {"atomic_number": 113, "symbol": "Nh", "name": "Nihonium", "atomic_mass": 286, "category": "Post-Transition Metal", "period": 7, "group": 13, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p¹", "shells": [2, 8, 18, 32, 32, 18, 3], "discovered_by": "RIKEN, Japan", "year_discovered": "2004", "summary": "The first element discovered in Asia and named after Japan - 'Nihon' is a Japanese name for the country.", "grid_row": 7, "grid_column": 13}, {"atomic_number": 114, "symbol": "Fl", "name": "Flerovium", "atomic_mass": 289, "category": "Post-Transition Metal", "period": 7, "group": 14, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p²", "shells": [2, 8, 18, 32, 32, 18, 4], "discovered_by": "Joint Institute for Nuclear Research, Dubna", "year_discovered": "1998", "summary": "Named after physicist Georgy Flyorov. Some theories suggest superheavy elements around here might form an 'island of stability'.", "grid_row": 7, "grid_column": 14}, {"atomic_number": 115, "symbol": "Mc", "name": "Moscovium", "atomic_mass": 290, "category": "Post-Transition Metal", "period": 7, "group": 15, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p³", "shells": [2, 8, 18, 32, 32, 18, 5], "discovered_by": "Joint Institute for Nuclear Research, Dubna", "year_discovered": "2003", "summary": "Named after the Moscow region of Russia, home to the Dubna laboratory.", "grid_row": 7, "grid_column": 15}, {"atomic_number": 116, "symbol": "Lv", "name": "Livermorium", "atomic_mass": 293, "category": "Post-Transition Metal", "period": 7, "group": 16, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p⁴", "shells": [2, 8, 18, 32, 32, 18, 6], "discovered_by": "Dubna & Lawrence Livermore labs", "year_discovered": "2000", "summary": "Named after Lawrence Livermore National Laboratory in California, a co-discoverer.", "grid_row": 7, "grid_column": 16}, {"atomic_number": 117, "symbol": "Ts", "name": "Tennessine", "atomic_mass": 294, "category": "Halogen", "period": 7, "group": 17, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p⁵", "shells": [2, 8, 18, 32, 32, 18, 7], "discovered_by": "Dubna, Oak Ridge & Vanderbilt labs", "year_discovered": "2010", "summary": "Named after the US state of Tennessee, home to Oak Ridge National Laboratory. It's the newest halogen on the table.", "grid_row": 7, "grid_column": 17}, {"atomic_number": 118, "symbol": "Og", "name": "Oganesson", "atomic_mass": 294, "category": "Noble Gas", "period": 7, "group": 18, "block": "p", "phase": "Unknown", "melting_point_c": null, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 6d¹⁰ 7s² 7p⁶", "shells": [2, 8, 18, 32, 32, 18, 8], "discovered_by": "Joint Institute for Nuclear Research, Dubna", "year_discovered": "2002", "summary": "The heaviest element made so far, and one of only two named after a living scientist (Yuri Oganessian) while he was alive.", "grid_row": 7, "grid_column": 18}, {"atomic_number": 89, "symbol": "Ac", "name": "Actinium", "atomic_mass": 227, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1050, "boiling_point_c": 3200, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁶ 6d¹ 7s²", "shells": [2, 8, 18, 32, 18, 9, 2], "discovered_by": "André-Louis Debierne", "year_discovered": "1899", "summary": "Gives its name to the whole actinide row. It glows faintly blue in the dark because it's so radioactive.", "grid_row": 10, "grid_column": 4}, {"atomic_number": 90, "symbol": "Th", "name": "Thorium", "atomic_mass": 232.038, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1750, "boiling_point_c": 4788, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 6s² 6p⁶ 6d² 7s²", "shells": [2, 8, 18, 32, 18, 10, 2], "discovered_by": "Jöns Jacob Berzelius", "year_discovered": "1828", "summary": "Named after Thor, the Norse god of thunder. Being explored as a possibly safer nuclear fuel than uranium.", "grid_row": 10, "grid_column": 5}, {"atomic_number": 91, "symbol": "Pa", "name": "Protactinium", "atomic_mass": 231.036, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1568, "boiling_point_c": 4027, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f² 6s² 6p⁶ 6d¹ 7s²", "shells": [2, 8, 18, 32, 20, 9, 2], "discovered_by": "Fajans & Göhring; Hahn & Meitner", "year_discovered": "1913", "summary": "One of the rarest and most expensive naturally occurring elements - extremely toxic and radioactive.", "grid_row": 10, "grid_column": 6}, {"atomic_number": 92, "symbol": "U", "name": "Uranium", "atomic_mass": 238.029, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1132, "boiling_point_c": 4131, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f³ 6s² 6p⁶ 6d¹ 7s²", "shells": [2, 8, 18, 32, 21, 9, 2], "discovered_by": "Martin Heinrich Klaproth", "year_discovered": "1789", "summary": "The heaviest naturally occurring element in large amounts on Earth. Its fission powers nuclear reactors.", "grid_row": 10, "grid_column": 7}, {"atomic_number": 93, "symbol": "Np", "name": "Neptunium", "atomic_mass": 237, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 644, "boiling_point_c": 3902, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f⁴ 6s² 6p⁶ 6d¹ 7s²", "shells": [2, 8, 18, 32, 22, 9, 2], "discovered_by": "Edwin McMillan & Philip Abelson", "year_discovered": "1940", "summary": "The first transuranium element ever made - named after Neptune, the planet just past Uranus.", "grid_row": 10, "grid_column": 8}, {"atomic_number": 94, "symbol": "Pu", "name": "Plutonium", "atomic_mass": 244, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 639.4, "boiling_point_c": 3228, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f⁶ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 24, 8, 2], "discovered_by": "Glenn T. Seaborg and team", "year_discovered": "1940", "summary": "Named after Pluto, following Neptunium/Neptune - used as fuel in some nuclear weapons and deep-space probes.", "grid_row": 10, "grid_column": 9}, {"atomic_number": 95, "symbol": "Am", "name": "Americium", "atomic_mass": 243, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1176, "boiling_point_c": 2011, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f⁷ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 25, 8, 2], "discovered_by": "Glenn T. Seaborg and team", "year_discovered": "1944", "summary": "A tiny amount is inside most household smoke detectors, where it helps sense smoke particles in the air.", "grid_row": 10, "grid_column": 10}, {"atomic_number": 96, "symbol": "Cm", "name": "Curium", "atomic_mass": 247, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1345, "boiling_point_c": 3110, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f⁷ 6s² 6p⁶ 6d¹ 7s²", "shells": [2, 8, 18, 32, 25, 9, 2], "discovered_by": "Glenn T. Seaborg and team", "year_discovered": "1944", "summary": "Named after Marie and Pierre Curie. Glows purple in the dark from its own intense radioactivity.", "grid_row": 10, "grid_column": 11}, {"atomic_number": 97, "symbol": "Bk", "name": "Berkelium", "atomic_mass": 247, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 986, "boiling_point_c": 2627, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f⁹ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 27, 8, 2], "discovered_by": "Glenn T. Seaborg and team", "year_discovered": "1949", "summary": "Named after Berkeley, California, home to the lab where most of the mid-20th-century actinides were created.", "grid_row": 10, "grid_column": 12}, {"atomic_number": 98, "symbol": "Cf", "name": "Californium", "atomic_mass": 251, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 900, "boiling_point_c": 1470, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁰ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 28, 8, 2], "discovered_by": "Glenn T. Seaborg and team", "year_discovered": "1950", "summary": "Used to start up some nuclear reactors and to detect gold and silver ore, and even to check airport luggage for explosives.", "grid_row": 10, "grid_column": 13}, {"atomic_number": 99, "symbol": "Es", "name": "Einsteinium", "atomic_mass": 252, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 860, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹¹ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 29, 8, 2], "discovered_by": "Albert Ghiorso and team", "year_discovered": "1952", "summary": "First found in the fallout of the first hydrogen bomb test, and named after Albert Einstein.", "grid_row": 10, "grid_column": 14}, {"atomic_number": 100, "symbol": "Fm", "name": "Fermium", "atomic_mass": 257, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1527, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹² 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 30, 8, 2], "discovered_by": "Albert Ghiorso and team", "year_discovered": "1952", "summary": "Also found in that same 1952 hydrogen bomb test debris, and named after physicist Enrico Fermi.", "grid_row": 10, "grid_column": 15}, {"atomic_number": 101, "symbol": "Md", "name": "Mendelevium", "atomic_mass": 258, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 828, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹³ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 31, 8, 2], "discovered_by": "Albert Ghiorso and team", "year_discovered": "1955", "summary": "Named after Dmitri Mendeleev, the chemist who built the first version of the periodic table you're looking at.", "grid_row": 10, "grid_column": 16}, {"atomic_number": 102, "symbol": "No", "name": "Nobelium", "atomic_mass": 259, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 830, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 7s²", "shells": [2, 8, 18, 32, 32, 8, 2], "discovered_by": "Dubna & Berkeley labs (disputed)", "year_discovered": "1958–1966", "summary": "Named after Alfred Nobel, inventor of dynamite and founder of the Nobel Prizes.", "grid_row": 10, "grid_column": 17}, {"atomic_number": 103, "symbol": "Lr", "name": "Lawrencium", "atomic_mass": 266, "category": "Actinide", "period": 7, "group": 3, "block": "f", "phase": "Solid", "melting_point_c": 1627, "boiling_point_c": null, "electron_configuration": "1s² 2s² 2p⁶ 3s² 3p⁶ 3d¹⁰ 4s² 4p⁶ 4d¹⁰ 4f¹⁴ 5s² 5p⁶ 5d¹⁰ 5f¹⁴ 6s² 6p⁶ 7s² 7p¹", "shells": [2, 8, 18, 32, 32, 8, 3], "discovered_by": "Albert Ghiorso and team", "year_discovered": "1961", "summary": "The last of the actinides, named after Ernest Lawrence, inventor of the cyclotron particle accelerator.", "grid_row": 10, "grid_column": 18}];
+
+const CATEGORY_COLORS = {
+  "Alkali Metal": "#ff5d5d", "Alkaline Earth Metal": "#ffa55d",
+  "Transition Metal": "#5dc9ff", "Post-Transition Metal": "#5dffb0",
+  "Metalloid": "#c45dff", "Reactive Nonmetal": "#5de3c8",
+  "Halogen": "#ffe35d", "Noble Gas": "#8a7cff",
+  "Lanthanide": "#ff5dc4", "Actinide": "#c8ff5d",
+};
+
+function buildTable() {
+  const table = document.getElementById("periodic-table");
+  ELEMENTS.forEach((el) => {
+    const div = document.createElement("div");
+    div.className = "element category-" + el.category.toLowerCase().replace(/ /g, "-");
+    div.style.gridRow = el.grid_row;
+    div.style.gridColumn = el.grid_column;
+    div.dataset.symbol = el.symbol;
+    div.dataset.name = el.name.toLowerCase();
+    div.tabIndex = 0;
+    div.innerHTML = `<span class="el-number">${el.atomic_number}</span>
+      <span class="el-symbol">${el.symbol}</span>
+      <span class="el-name">${el.name}</span>`;
+    div.addEventListener("click", () => openElement(el.symbol));
+    div.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openElement(el.symbol); });
+    table.appendChild(div);
+  });
+  ["6,3,57-71", "7,3,89-103"].forEach((spec) => {
+    const [row, col, label] = spec.split(",");
+    const div = document.createElement("div");
+    div.className = "element placeholder";
+    div.style.gridRow = row;
+    div.style.gridColumn = col;
+    div.textContent = label;
+    table.appendChild(div);
+  });
+}
+
+function buildLegend() {
+  const legend = document.getElementById("legend");
+  Object.entries(CATEGORY_COLORS).forEach(([name, color]) => {
+    const item = document.createElement("span");
+    item.className = "legend-item";
+    item.innerHTML = `<span class="legend-swatch" style="background:${color}"></span>${name}`;
+    legend.appendChild(item);
+  });
+}
+
+function setupSearch() {
+  const box = document.getElementById("search-box");
+  box.addEventListener("input", () => {
+    const query = box.value.trim().toLowerCase();
+    document.querySelectorAll(".element:not(.placeholder)").forEach((el) => {
+      const matches = el.dataset.name.includes(query) || el.dataset.symbol.toLowerCase().includes(query);
+      el.classList.toggle("hidden-by-search", query.length > 0 && !matches);
+    });
+  });
+}
+
+function setupModalControls() {
+  document.getElementById("modal-close").addEventListener("click", closeModal);
+  document.getElementById("modal-overlay").addEventListener("click", (e) => {
+    if (e.target.id === "modal-overlay") closeModal();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+}
+
+function openElement(symbol) {
+  const el = ELEMENTS.find((e) => e.symbol === symbol);
+  fillModal(el);
+  document.getElementById("modal-overlay").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("modal-overlay").classList.remove("open");
+}
+
+function fillModal(el) {
+  document.getElementById("modal-number").textContent = `#${el.atomic_number}`;
+  document.getElementById("modal-name").textContent = el.name;
+  document.getElementById("modal-symbol").textContent = el.symbol;
+
+  const color = CATEGORY_COLORS[el.category] || "#6fe3ff";
+  document.querySelector(".modal").style.setProperty("--modal-accent", color);
+
+  const neutrons = Math.round(el.atomic_mass) - el.atomic_number;
+
+  const properties = [
+    ["Category", el.category],
+    ["Phase at Room Temp", el.phase],
+    ["Atomic Mass", `${el.atomic_mass} u`],
+    ["Period / Group", `${el.period} / ${el.group}`],
+    ["Block", `${el.block}-block`],
+    ["Melting Point", el.melting_point_c === null ? "Unknown" : `${el.melting_point_c} \u00b0C`],
+    ["Boiling Point", el.boiling_point_c === null ? "Unknown" : `${el.boiling_point_c} \u00b0C`],
+    ["Protons / Electrons", `${el.atomic_number}`],
+    ["Neutrons (approx.)", `${neutrons}`],
+    ["Discovered By", el.discovered_by],
+    ["Year Discovered", el.year_discovered],
+    ["Electron Configuration", el.electron_configuration],
+  ];
+
+  const list = document.getElementById("property-list");
+  list.innerHTML = "";
+  properties.forEach(([label, value]) => {
+    const wide = label === "Electron Configuration";
+    list.innerHTML += `<div class="property${wide ? " full-width" : ""}">
+      <div class="property-label">${label}</div>
+      <div class="property-value">${value}</div></div>`;
+  });
+  list.innerHTML += `<div class="property full-width">
+    <div class="property-label">Did you know?</div>
+    <div class="summary-text">${el.summary}</div></div>`;
+
+  drawAtomModel(el.shells, color);
+  document.getElementById("atom-counts").innerHTML =
+    `Protons: ${el.atomic_number} &nbsp;|&nbsp; Neutrons: ${neutrons} &nbsp;|&nbsp; Electrons: ${el.atomic_number}`;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const CENTER = 250;
+
+function svgEl(tag, attrs) {
+  const node = document.createElementNS(SVG_NS, tag);
+  Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, value));
+  return node;
+}
+
+function drawAtomModel(shells, color) {
+  const svg = document.getElementById("atom-svg");
+  svg.innerHTML = "";
+
+  svg.appendChild(svgEl("circle", { cx: CENTER, cy: CENTER, r: 26, fill: color, opacity: 0.25 }));
+  svg.appendChild(svgEl("circle", { cx: CENTER, cy: CENTER, r: 16, fill: color }));
+
+  shells.forEach((electronCount, shellIndex) => {
+    const radius = 45 + shellIndex * 30;
+    svg.appendChild(svgEl("circle", { cx: CENTER, cy: CENTER, r: radius, fill: "none", stroke: "#3a4256", "stroke-width": 1 }));
+
+    const group = svgEl("g", { class: "electron-shell" });
+    group.style.transformOrigin = `${CENTER}px ${CENTER}px`;
+    const duration = 4 + shellIndex * 2.5;
+    group.style.animation = `spin ${duration}s linear infinite`;
+    group.style.animationDirection = shellIndex % 2 === 0 ? "normal" : "reverse";
+
+    for (let j = 0; j < electronCount; j++) {
+      const angle = (2 * Math.PI * j) / electronCount;
+      const x = CENTER + radius * Math.cos(angle);
+      const y = CENTER + radius * Math.sin(angle);
+      group.appendChild(svgEl("circle", { cx: x, cy: y, r: 5, fill: "#fff" }));
+      group.appendChild(svgEl("circle", { cx: x, cy: y, r: 9, fill: color, opacity: 0.35 }));
+    }
+    svg.appendChild(group);
+  });
+}
+
+const styleTag = document.createElement("style");
+styleTag.textContent = `@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`;
+document.head.appendChild(styleTag);
+
+buildTable();
+buildLegend();
+setupSearch();
+setupModalControls();
+
+</script>
+</body>
+</html>
